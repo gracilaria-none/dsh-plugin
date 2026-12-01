@@ -41,6 +41,7 @@ window.__ModuleLoader__.load({
         completed: 'Done',
         hint: 'Click a row to show its tasks \u00b7 double-click to open it',
         done: 'done',
+        footerLabel: 'Session board',
       },
       zh: {
         tabTitle: '会话态势',
@@ -56,6 +57,7 @@ window.__ModuleLoader__.load({
         completed: '已完成',
         hint: '单击展开任务 · 双击跳转到该对话',
         done: '已完成',
+        footerLabel: '会话态势',
       },
     }
 
@@ -94,6 +96,10 @@ window.__ModuleLoader__.load({
 .sb-task.is-completed .sb-task-text{color:var(--dsw-alias-label-secondary);text-decoration:line-through}
 .sb-note{padding:12px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .sb-foot{flex:none;padding:6px 12px 10px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
+.sb-launch{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.sb-launch:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.sb-launch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
+.sb-launch.is-rail{padding:0;width:32px;justify-content:center}
 `
 
     /**
@@ -440,6 +446,76 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Resolve an optional client service without failing when it is absent. */
+    function serviceOf(ctx, name) {
+      try {
+        const value = ctx.get(name)
+        if (value !== undefined && value !== null) return value
+      } catch (error) {
+        /* fall through to the property face */
+      }
+      try {
+        return ctx[name]
+      } catch (error) {
+        return undefined
+      }
+    }
+
+    /**
+     * Summon the board: expand the right column and focus this tab type.
+     * @param ctx - client context carrying the right-bar services.
+     * @returns whether a service accepted the request.
+     */
+    function openBoard(ctx) {
+      const bar = serviceOf(ctx, 'sidebarRight')
+      if (bar !== undefined && typeof bar.openTab === 'function') {
+        try {
+          bar.openTab(TAB_KIND)
+          return true
+        } catch (error) {
+          console.warn('[session-board] openTab failed', error)
+        }
+      }
+      const layout = serviceOf(ctx, 'layout')
+      if (layout !== undefined && typeof layout.openRightbar === 'function') {
+        try {
+          layout.openRightbar(true, false)
+          return true
+        } catch (error) {
+          console.warn('[session-board] openRightbar failed', error)
+        }
+      }
+      return false
+    }
+
+    /**
+     * The sidebar-foot launcher: one click opens the board, whatever tab the
+     * column currently shows.
+     * @param ctx - client context.
+     * @param t - translator bound to this bundle's namespace.
+     * @returns the React component registered beside Settings.
+     */
+    function createLauncher(ctx, t) {
+      return function Launcher(props) {
+        const wide = props !== undefined && props !== null && props.wide === true
+        const label = t('footerLabel')
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: wide ? 'sb-launch' : 'sb-launch is-rail',
+            title: label,
+            'aria-label': label,
+            onClick: function () {
+              openBoard(ctx)
+            },
+          },
+          h(BoardGlyph),
+          wide ? h('span', { className: 'sb-launch-text' }, label) : null,
+        )
+      }
+    }
+
     return {
       inject: ['slots', 'locale', 'sidebarRightTabs'],
       apply(ctx) {
@@ -487,6 +563,22 @@ window.__ModuleLoader__.load({
               locale: NS,
             },
             Board,
+          )
+        })
+
+        const Launcher = createLauncher(ctx, t)
+        ctx.slots.inject('sidebar.footer.action', function registerLauncher() {
+          return ctx.slots.register(
+            {
+              name: 'sidebar.footer.action',
+              id: TAB_KIND,
+              order: 5,
+              locale: NS,
+              label: function () {
+                return t('footerLabel')
+              },
+            },
+            Launcher,
           )
         })
       },

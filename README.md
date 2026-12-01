@@ -43,9 +43,10 @@ git clone -b plugin/session-board git@github.com:gracilaria-none/dsh-plugin.git
 
 ### 安装后
 
-1. **刷新页面一次**。客户端半由浏览器加载，不刷新不会注册右侧栏标签页。
-2. 打开右侧栏（若已折叠就先展开），在引导（Guide）页点「会话态势」。
-3. 确认面板顶部出现「运行中 N · M 个对话」，每行右侧有 `已完成/总数`。
+1. **刷新页面一次**。客户端半由浏览器加载，不刷新不会注册任何界面元素——这也是"装了却看不到"最常见的原因。
+2. **点左下角、设置齿轮旁边的「会话态势」按钮**。它常驻在侧边栏底部，点一下会自动展开右侧栏并切到该面板，不管右栏当前停在哪个标签页。
+3. 也可以走引导（Guide）页：展开右侧栏 → 引导页 → 点「会话态势」胶囊。
+4. 确认面板顶部出现「运行中 N · M 个对话」，每行右侧有 `已完成/总数`。
 
 系统提示是否生效，可以直接问 Agent：
 
@@ -67,6 +68,7 @@ git clone -b plugin/session-board git@github.com:gracilaria-none/dsh-plugin.git
 | `dsh-session-board/index.js` 的 `MAX_ITEMS` / `MAX_CONTENT` | 每个会话摘要最多带多少条任务、单条截断长度 |
 | `dsh-session-board/index.js` 的 `SECTION_ORDER` | 该段提示在系统提示中的排序 |
 | `dsh-session-board/client.js` 的 `GROUPS` | 三分状态的分组与顺序 |
+| `dsh-session-board/client.js` 的 `createLauncher` | 左下角唤出按钮的样式与行为 |
 
 ## 已知限制
 
