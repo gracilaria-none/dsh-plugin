@@ -35,7 +35,7 @@ git clone git@github.com:gracilaria-none/dsh-plugin.git
 
 也可以走界面：设置 → 插件 → 安装输入框，粘贴同一个绝对路径。
 
-装完**刷新页面一次**——客户端半要重新加载才会注册右侧栏标签页。然后打开右侧栏，在引导页点「会话态势」。
+装完**刷新页面一次**——客户端半要重新加载才会注册界面元素。之后点左下角、设置齿轮旁的**「会话态势」按钮**即可唤出面板（也可走右侧栏引导页的同名胶囊）。
 
 技能如果不想装 bundle，最省事的是把 `dsh-confirm-and-track/SKILL.md` 复制到 `~/.dsh/skills/confirm-and-track/SKILL.md`，文件系统技能提供方会自动发现，不用重启。
 
