@@ -83,7 +83,11 @@ window.__ModuleLoader__.load({
 .sb-dot{width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-idle-primary);flex:none}
 .sb-dot.is-running{background:var(--dsw-alias-brand-primary);animation:sb-pulse 1.4s ease-in-out infinite}
 .sb-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
-.sb-title.is-blank{color:var(--dsw-alias-label-secondary)}
+.sb-branch{flex:none;width:12px;text-align:center;font-size:11px;line-height:1;color:var(--dsw-alias-label-secondary);opacity:.75}
+.sb-branch.is-running{color:var(--dsw-alias-brand-primary);opacity:1}
+.sb-row.is-child{padding-top:5px;padding-bottom:5px}
+.sb-row.is-child .sb-title{font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.sb-row.is-child:hover .sb-title{color:var(--dsw-alias-label-primary)}
 .sb-count{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .sb-count.is-done{color:var(--dsw-alias-state-success-primary)}
 .sb-caret{flex:none;width:10px;height:10px;color:var(--dsw-alias-label-secondary);transition:transform .12s ease}
@@ -101,22 +105,6 @@ window.__ModuleLoader__.load({
 .sb-launch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
 .sb-launch.is-rail{padding:0;width:32px;justify-content:center}
 `
-
-    /**
-     * Ancestor depth of one row, matching the host's lineage indent rule.
-     * @param byId - Session rows by id.
-     * @param id - the row's Session.
-     * @returns the indent depth, capped so a corrupted chain cannot loop.
-     */
-    function depthOf(byId, id) {
-      let depth = 0
-      let cursor = byId[id]
-      while (cursor !== undefined && cursor.parentId !== undefined && depth < 12) {
-        cursor = byId[cursor.parentId]
-        depth += 1
-      }
-      return depth
-    }
 
     /**
      * Read one row's task digest, from the row's summary block first and the
@@ -169,6 +157,12 @@ window.__ModuleLoader__.load({
           return state && state.archivedSessionIds ? state.archivedSessionIds : undefined
         })
 
+        // The on-screen conversation reads its digest straight from its projection
+        // store, which stays authoritative when a list row's summary block omits
+        // the key.
+        const useProj = props.useProjection || dormant
+        const currentBoard = useProj('todoBoard')
+
         const [expanded, setExpanded] = React.useState([])
         const pendingClick = React.useRef(null)
 
@@ -190,24 +184,53 @@ window.__ModuleLoader__.load({
               Array.isArray(archivedIds) && archivedIds.length > 0
                 ? new Set(archivedIds)
                 : undefined
-            const out = []
+            const visible = new Map()
             const list = Array.isArray(ids) ? ids : []
             for (const id of list) {
               const row = byId ? byId[id] : undefined
               if (row === undefined || row === null) continue
               if (row.blank) continue
               if (archived !== undefined && archived.has(id)) continue
-              out.push({
+              const board =
+                id === currentId && currentBoard !== undefined && currentBoard !== null
+                  ? currentBoard
+                  : boardOf(byId, projections, id)
+              visible.set(id, {
                 id,
                 title: row.displayTitle || row.title || String(id),
                 running: row.running === true,
-                depth: depthOf(byId, id),
-                board: boardOf(byId, projections, id),
+                parentId: row.parentId,
+                board,
               })
             }
-            return out
+            // Nest every child under its parent. A row whose parent is filtered
+            // out of this list becomes a root, so a filtered ancestor cannot push
+            // a conversation to a phantom indentation level.
+            const children = new Map()
+            const roots = []
+            for (const row of visible.values()) {
+              if (row.parentId !== undefined && visible.has(row.parentId)) {
+                const bucket = children.get(row.parentId)
+                if (bucket === undefined) children.set(row.parentId, [row])
+                else bucket.push(row)
+              } else {
+                roots.push(row)
+              }
+            }
+            const ordered = []
+            const placed = new Set()
+            const emit = function (row, depth) {
+              if (placed.has(row.id)) return
+              placed.add(row.id)
+              ordered.push({ ...row, depth })
+              const kids = children.get(row.id)
+              if (kids !== undefined) for (const kid of kids) emit(kid, depth + 1)
+            }
+            for (const root of roots) emit(root, 0)
+            for (const row of visible.values()) if (!placed.has(row.id)) emit(row, 0)
+            return ordered
           },
-          [ids, byId, projections, archivedIds],
+          [ids, byId, projections, archivedIds, currentId, currentBoard],
         )
 
         function toggle(id) {
@@ -296,6 +319,7 @@ window.__ModuleLoader__.load({
               const completed = row.board ? row.board.completed : 0
               const classes = ['sb-row']
               if (row.id === currentId) classes.push('is-current')
+              if (row.depth > 0) classes.push('is-child')
 
               const caret = h(
                 'svg',
@@ -335,15 +359,20 @@ window.__ModuleLoader__.load({
                   },
                 },
                 caret,
-                h('span', {
-                  className: row.running ? 'sb-dot is-running' : 'sb-dot',
-                  'aria-hidden': 'true',
-                }),
-                h(
-                  'span',
-                  { className: row.title ? 'sb-title' : 'sb-title is-blank' },
-                  row.title,
-                ),
+                row.depth === 0
+                  ? h('span', {
+                      className: row.running ? 'sb-dot is-running' : 'sb-dot',
+                      'aria-hidden': 'true',
+                    })
+                  : h(
+                      'span',
+                      {
+                        className: row.running ? 'sb-branch is-running' : 'sb-branch',
+                        'aria-hidden': 'true',
+                      },
+                      '\u21b3',
+                    ),
+                h('span', { className: 'sb-title' }, row.title),
                 total > 0
                   ? h(
                       'span',
