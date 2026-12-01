@@ -1,53 +1,84 @@
-# dsh-plugin
+# 会话态势（dsh-session-board）
 
-两个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）扩展：一个把「先复述确认、再列清单逐项打勾、动手前先查现成」变成常驻规则，并配一块会话态势侧边栏；另一个只提供这套工作流本身。
+DeepSeek Harness 插件。两块东西：
 
-## 内容
+1. **常驻工作协议**——每轮都注入系统提示，约束 Agent：
+   - 收到需求先用专业化语言复述目标、范围、验收标准，再请你确认；**即使处于全权限/免审批模式也一样**（免审批只管工具授权，不等于你同意了方案）；
+   - 确认后先用 `todo_write` 列出有序清单，逐项执行、完成一项立刻打勾；
+   - 动手前先检索是否已有现成插件/技能/库，并汇报检索结论。
+2. **右侧栏「会话态势」面板**——按分支展示所有对话、运行状态，以及每个对话的任务进度：**单击**展开该对话的三分状态任务（进行中 / 未完成 / 已完成），**双击**跳转到该对话。
 
-| 目录 | 是什么 | 对应分支 |
-| --- | --- | --- |
-| [`dsh-session-board/`](dsh-session-board/) | DSH 插件：常驻工作协议 + `todoBoard` 会话投影 + 右侧栏「会话态势」面板 | `plugin/session-board` |
-| [`dsh-confirm-and-track/`](dsh-confirm-and-track/) | DSH 技能：确认—计划—先查现成的独立 skill | `skill/confirm-and-track` |
-| [`tools/check-win32-paths.mjs`](tools/check-win32-paths.mjs) | Windows 兼容性自检脚本 | 全部 |
-| [`WINDOWS.md`](WINDOWS.md) | Windows 结论、依据与前置条件 | 全部 |
+任务进度由 `todoBoard` 会话投影折叠 `todo/write` 事件得到，随会话列表摘要一起下发，所以**没打开过的会话也能显示进度**，不需要逐个 retain。
 
-## 分支
-
-| 分支 | README 讲什么 |
-| --- | --- |
-| `main`（本分支） | 仓库索引与总览 |
-| `plugin/session-board` | 会话态势插件的完整安装流程 |
-| `skill/confirm-and-track` | 技能的两条安装流程 |
-
-三个分支的**文件树完全相同**，只有根目录 `README.md` 的内容不同，所以任取一个分支单独 clone 都是完整的。
+本仓库另一个目录 [`dsh-confirm-and-track/`](dsh-confirm-and-track/) 是同一套工作流的独立技能，**与本插件相互独立、二选一即可**：插件自带协议段，装了插件就不必再装那个技能。
 
 ## 安装
 
-前置：DSH 已安装并运行；`pnpm` 在 `PATH` 上（插件管理器内部调用它）；规格必须给**绝对路径**。
+### 前置条件
+
+- DSH 已安装并运行，当前 profile 能装 bundle。
+- `pnpm` 在 `PATH` 上：插件管理器安装本地目录时会调用它。
+- 规格必须是**绝对路径**。裸相对路径会被当成 npm 包名去仓库里找，从而报"找不到包"。
+
+### 步骤
 
 ```bash
-git clone git@github.com:gracilaria-none/dsh-plugin.git
+git clone -b plugin/session-board git@github.com:gracilaria-none/dsh-plugin.git
 ```
 
-在 DSH 会话里让 Agent 安装（这是验证过的路径）：
+克隆后记下 `dsh-session-board` 目录的绝对路径，例如：
 
-> 把 `<克隆路径>/dsh-session-board` 作为 bundle 安装
+- Linux / macOS：`/home/you/dsh-plugin/dsh-session-board`
+- Windows：`C:\Users\you\dsh-plugin\dsh-session-board`
 
-也可以走界面：设置 → 插件 → 安装输入框，粘贴同一个绝对路径。
+**方式 A（验证过）**：在 DSH 里对 Agent 说
 
-装完**刷新页面一次**——客户端半要重新加载才会注册右侧栏标签页。然后打开右侧栏，在引导页点「会话态势」。
+> 把 `/home/you/dsh-plugin/dsh-session-board` 作为 bundle 安装
 
-技能如果不想装 bundle，最省事的是把 `dsh-confirm-and-track/SKILL.md` 复制到 `~/.dsh/skills/confirm-and-track/SKILL.md`，文件系统技能提供方会自动发现，不用重启。
+它内部调用插件管理器的本地目录安装，成功时回报 `application: applied`。
 
-## 兼容性
+**方式 B**：设置 → 插件 → 安装输入框，粘贴同一个绝对路径。
 
-Linux ✅ · macOS ✅ · Windows ✅
+两种方式都是把该目录链接进当前 profile。仓库更新后**重新安装一次**即可升级（链接指向本地目录，会加载新代码；Host 半的改动需重启 DSH）。
 
-结论来自源码审查 + 用 `node:path` 的 `win32` 实现做的等价测试，**未在真实 Windows 主机上安装运行过**。前置条件、PowerShell 步骤与未验证项见 [WINDOWS.md](WINDOWS.md)；随时可跑：
+### 安装后
 
-```bash
-node tools/check-win32-paths.mjs
-```
+1. **刷新页面一次**。客户端半由浏览器加载，不刷新不会注册右侧栏标签页。
+2. 打开右侧栏（若已折叠就先展开），在引导（Guide）页点「会话态势」。
+3. 确认面板顶部出现「运行中 N · M 个对话」，每行右侧有 `已完成/总数`。
+
+系统提示是否生效，可以直接问 Agent：
+
+> 你现在的工作协议第 1 条是什么？
+
+它应当复述"先复述需求并请用户确认，即使免审批也一样"。
+
+### 卸载
+
+设置 → 插件 → 找到「会话态势」→ 停用或移除；也可以让 Agent 移除该 bundle。移除后工作协议段与右侧栏标签页同时消失。
+
+## 调参
+
+改完源码重新安装即可：
+
+| 位置 | 含义 |
+| --- | --- |
+| `dsh-session-board/index.js` 的 `PROTOCOL` | 注入系统提示的协议正文 |
+| `dsh-session-board/index.js` 的 `MAX_ITEMS` / `MAX_CONTENT` | 每个会话摘要最多带多少条任务、单条截断长度 |
+| `dsh-session-board/index.js` 的 `SECTION_ORDER` | 该段提示在系统提示中的排序 |
+| `dsh-session-board/client.js` 的 `GROUPS` | 三分状态的分组与顺序 |
+
+## 已知限制
+
+- 面板只显示**有任务清单**的对话进度；没调用过 `todo_write` 的对话只显示标题与运行状态。
+- 空白会话与已归档会话不出现在面板里。
+- 客户端插件更新后必须刷新页面；Host 半的改动需要重启 DSH 才会重新加载。
+- 单条任务超过 `MAX_CONTENT` 会被截断；超过 `MAX_ITEMS` 的条目不计入摘要条目（但仍计入 `总数`）。
+- 面板的视觉呈现尚未在真实浏览器中截图验证；逻辑层已用桩环境跑过渲染、分支缩进、单击/双击与过滤行为。
+
+## Windows
+
+可用，前置条件与 PowerShell 步骤见 [WINDOWS.md](WINDOWS.md)。
 
 ## 许可
 
