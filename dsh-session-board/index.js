@@ -46,6 +46,37 @@ const permissive = {
   safeParse: (value) => ({ success: true, data: value }),
 }
 
+/** Marker `dsh-better-sidebar` writes at the head of a side thread's injected first message. */
+const SIDE_BOUNDARY = 'Side conversation boundary'
+
+/** Upper bound on the brief, in UTF-16 code units. */
+const MAX_BRIEF = 200
+
+/** State before the first qualifying user message. */
+const EMPTY_BRIEF = { text: '' }
+
+/**
+ * Flatten message content into plain text.
+ * @param content - a bare string, or the content-block array of one message.
+ * @returns the concatenated text, empty when the message carries none.
+ */
+function textOf(content) {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  const parts = []
+  for (const block of content) {
+    if (block === null || typeof block !== 'object') continue
+    if (typeof block.text === 'string') parts.push(block.text)
+    else if (typeof block.content === 'string') parts.push(block.content)
+  }
+  return parts.join(' ')
+}
+
+/** Collapse whitespace so the brief stays one line. */
+function oneLine(text) {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
 /** State before the first `todo/write`. */
 const EMPTY = { items: [], total: 0, completed: 0, inProgress: 0 }
 
@@ -125,6 +156,42 @@ export const todoBoardProjection = {
   wire: {
     viewSchema: permissive,
     view: (state) => state,
+    summary: true,
+  },
+}
+
+/**
+ * The `brief` projection: the first user message that is a real instruction.
+ *
+ * Injections from the runtime, the side-thread boundary prompt, and every other
+ * non-`user` source are skipped, so a Session pinned to a placeholder title still
+ * carries one line describing what it was asked to do.
+ */
+export const briefProjection = {
+  key: 'brief',
+  stateVersion: 1,
+  stateSchema: permissive,
+  init: () => EMPTY_BRIEF,
+  apply: (state, event) => {
+    if (state.text !== '') return state
+    if (event === null || typeof event !== 'object') return state
+    if (event.type !== 'user/message') return state
+    const data = event.data
+    if (data === null || typeof data !== 'object') return state
+    const source = data.source
+    const kind = source !== null && typeof source === 'object' && typeof source.kind === 'string'
+      ? source.kind
+      : 'user'
+    if (kind !== 'user') return state
+    const text = oneLine(textOf(data.content))
+    if (text === '') return state
+    if (text.startsWith(SIDE_BOUNDARY)) return state
+    return { text: text.slice(0, MAX_BRIEF) }
+  },
+  wire: {
+    viewSchema: permissive,
+    view: (state) => state,
+    summary: true,
   },
 }
 
@@ -168,4 +235,5 @@ export async function apply(ctx) {
   )
 
   await ctx.sessionProjections.register(todoBoardProjection)
+  await ctx.sessionProjections.register(briefProjection)
 }
