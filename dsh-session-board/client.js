@@ -61,6 +61,9 @@ window.__ModuleLoader__.load({
       },
     }
 
+    /** Placeholder title `dsh-better-sidebar` pins on a side thread. */
+    const SIDE_PREFIX = 'Side: '
+
     /** Status groups, in reading order: what happens now, what is left, what is done. */
     const GROUPS = [
       { status: 'in_progress', key: 'inProgress', mark: '\u25cf', tone: 'var(--dsw-alias-brand-primary)' },
@@ -114,15 +117,15 @@ window.__ModuleLoader__.load({
      * @param id - the row's Session.
      * @returns the digest, or undefined before that Session ever listed a todo.
      */
-    function boardOf(byId, projections, id) {
+    function projectionOf(byId, projections, id, key) {
       const row = byId[id]
       const summary = row && row.projectionValues
-      if (summary !== undefined && summary !== null && summary.todoBoard !== undefined) {
-        return summary.todoBoard
+      if (summary !== undefined && summary !== null && summary[key] !== undefined) {
+        return summary[key]
       }
       const snapshot = projections ? projections[id] : undefined
       if (snapshot !== undefined && snapshot !== null && snapshot.values !== undefined) {
-        return snapshot.values.todoBoard
+        return snapshot.values[key]
       }
       return undefined
     }
@@ -162,6 +165,7 @@ window.__ModuleLoader__.load({
         // the key.
         const useProj = props.useProjection || dormant
         const currentBoard = useProj('todoBoard')
+        const currentBrief = useProj('brief')
 
         const [expanded, setExpanded] = React.useState([])
         const pendingClick = React.useRef(null)
@@ -194,10 +198,24 @@ window.__ModuleLoader__.load({
               const board =
                 id === currentId && currentBoard !== undefined && currentBoard !== null
                   ? currentBoard
-                  : boardOf(byId, projections, id)
+                  : projectionOf(byId, projections, id, 'todoBoard')
+              const rawTitle = row.displayTitle || row.title || String(id)
+              const brief =
+                id === currentId && currentBrief !== undefined && currentBrief !== null
+                  ? currentBrief
+                  : projectionOf(byId, projections, id, 'brief')
+              const digest =
+                rawTitle.startsWith(SIDE_PREFIX) &&
+                brief !== undefined &&
+                brief !== null &&
+                typeof brief.text === 'string' &&
+                brief.text !== ''
+                  ? brief.text
+                  : ''
               visible.set(id, {
                 id,
-                title: row.displayTitle || row.title || String(id),
+                title: digest !== '' ? digest : rawTitle,
+                hint: digest !== '' ? rawTitle + ' \u2014 ' + digest : rawTitle,
                 running: row.running === true,
                 parentId: row.parentId,
                 board,
@@ -230,7 +248,7 @@ window.__ModuleLoader__.load({
             for (const row of visible.values()) if (!placed.has(row.id)) emit(row, 0)
             return ordered
           },
-          [ids, byId, projections, archivedIds, currentId, currentBoard],
+          [ids, byId, projections, archivedIds, currentId, currentBoard, currentBrief],
         )
 
         function toggle(id) {
@@ -346,7 +364,7 @@ window.__ModuleLoader__.load({
                   role: 'button',
                   tabIndex: 0,
                   'aria-expanded': open,
-                  title: row.title,
+                  title: row.hint,
                   style: { paddingLeft: String(8 + row.depth * 14).concat('px') },
                   onClick: function () {
                     onClick(row.id)
