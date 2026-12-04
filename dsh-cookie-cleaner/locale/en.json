@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cookie Cleaner",
+    "description": "Revokes stale DSH Web login cookies every week; other browsers must sign in again with the launch URL."
+  }
+}

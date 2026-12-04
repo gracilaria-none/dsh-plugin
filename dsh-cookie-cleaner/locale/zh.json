@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cookie 定期清理",
+    "description": "每周吊销 DSH Web 界面过期的登录 cookie，其他浏览器需重新用启动 URL 登录。"
+  }
+}

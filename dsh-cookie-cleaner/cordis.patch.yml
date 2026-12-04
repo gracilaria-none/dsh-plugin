@@ -1,0 +1,6 @@
+- insert:
+    - id: cookie-cleaner
+      name: '@local/dsh-cookie-cleaner'
+      config:
+        intervalDays: 7
+        checkIntervalMinutes: 15
