@@ -42,6 +42,7 @@ window.__ModuleLoader__.load({
         hint: 'Click a row to show its tasks \u00b7 double-click to open it',
         done: 'done',
         footerLabel: 'Session board',
+        cannotOpen: 'Cannot open this conversation:',
       },
       zh: {
         tabTitle: '会话态势',
@@ -58,6 +59,7 @@ window.__ModuleLoader__.load({
         hint: '单击展开任务 · 双击跳转到该对话',
         done: '已完成',
         footerLabel: '会话态势',
+        cannotOpen: '打不开这个对话：',
       },
     }
 
@@ -103,6 +105,7 @@ window.__ModuleLoader__.load({
 .sb-task.is-completed .sb-task-text{color:var(--dsw-alias-label-secondary);text-decoration:line-through}
 .sb-note{padding:12px;font-size:12px;color:var(--dsw-alias-label-secondary)}
 .sb-foot{flex:none;padding:6px 12px 10px;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
+.sb-foot.sb-error{color:var(--dsw-alias-state-error-primary)}
 .sb-launch{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 .sb-launch:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .sb-launch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
@@ -168,6 +171,7 @@ window.__ModuleLoader__.load({
         const currentBrief = useProj('brief')
 
         const [expanded, setExpanded] = React.useState([])
+        const [notice, setNotice] = React.useState('')
         const pendingClick = React.useRef(null)
 
         React.useEffect(
@@ -262,13 +266,21 @@ window.__ModuleLoader__.load({
         }
 
         function openConversation(id) {
+          // `ctx.uiWorkspace` throws through the service proxy when the property
+          // is not declared in `inject`; `ctx.get` resolves it regardless.
+          const workspace = serviceOf(ctx, 'uiWorkspace')
+          if (workspace === undefined || typeof workspace.openSession !== 'function') {
+            setNotice(t('cannotOpen') + ' uiWorkspace')
+            console.warn('[session-board] uiWorkspace is unavailable')
+            return
+          }
           try {
-            const workspace = ctx.uiWorkspace
-            if (workspace && typeof workspace.openSession === 'function') {
-              workspace.openSession(id)
-            }
+            workspace.openSession(id)
+            setNotice('')
           } catch (error) {
-            console.warn('[session-board] open conversation failed', error)
+            const reason = error !== null && error !== undefined && error.message ? error.message : String(error)
+            setNotice(t('cannotOpen') + ' ' + reason)
+            console.error('[session-board] open conversation failed', error)
           }
         }
 
@@ -470,7 +482,11 @@ window.__ModuleLoader__.load({
           h('style', { key: 'css' }, CSS),
           head,
           body,
-          h('div', { className: 'sb-foot', key: 'foot' }, t('hint')),
+          h(
+            'div',
+            { className: notice === '' ? 'sb-foot' : 'sb-foot sb-error', key: 'foot' },
+            notice === '' ? t('hint') : notice,
+          ),
         )
       }
     }
