@@ -1,56 +1,74 @@
-# dsh-plugin
+# 统一归档守卫（dsh-archive-guard）
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的插件与技能仓库。
+把插件与技能的**源码**收拢到一个统一目录，规定安装一律从该目录取，并在**首次安装**时问你要不要改这个目录、改了会有什么后果。
 
-## 内容（本分支 `main`）
+这是插件 + 技能的双形态交付：`index.js` 是 Host 插件，`SKILL.md` 是同一套规则的可加载技能。
 
-| 目录 | 是什么 | 对应分支 |
-| --- | --- | --- |
-| [`dsh-session-board/`](dsh-session-board/) | 插件：常驻工作协议 + `todoBoard` 会话投影 + 右侧栏「会话态势」面板 | `plugin/session-board` |
-| [`dsh-confirm-and-track/`](dsh-confirm-and-track/) | 技能：确认—计划—先查现成的独立 skill | `skill/confirm-and-track` |
-| [`dsh-archive-guard/`](dsh-archive-guard/) | 插件 + 技能：统一归档守卫（插件与技能源码归拢到系统盘之外的统一目录，首次安装时询问） | `plugin/archive-guard` · `skill/unified-archive` |
-| [`tools/check-win32-paths.mjs`](tools/check-win32-paths.mjs) | Windows 兼容性自检脚本 | 全部 |
-| [`WINDOWS.md`](WINDOWS.md) | Windows 结论、依据与前置条件 | 全部 |
+## 它做什么
 
-## 分支总览
+一条规则：插件 bundle 与技能源码只放在
 
-| 分支 | README 讲什么 |
-| --- | --- |
-| `main`（本分支） | 仓库索引与总览 |
-| `plugin/session-board` | 会话态势插件的安装流程 |
-| `skill/confirm-and-track` | 确认并跟踪技能的两条安装流程 |
-| `plugin/archive-guard` | 统一归档守卫插件的安装与目录迁移 |
-| `skill/unified-archive` | 统一归档技能的两条安装流程 |
-| `plugin/cookie-cleaner` | 定期轮换 Web 登录 cookie 的插件（另一会话产出） |
-| `skill/github-ssh-upload` | GitHub 上传优先使用 SSH 的技能（另一会话产出） |
+```
+<root>/plugins/<package-name>/       ← 插件 bundle 目录
+<root>/skills/<skill-name>/SKILL.md  ← 技能文件
+```
 
-> 早先各分支的文件树完全一致、只有根 `README.md` 不同。`plugin/cookie-cleaner` 与
-> `skill/github-ssh-upload` 两个分支由另一次会话创建，只带了自己的目录与 README，
-> 因此这个不变式已不再成立：**取用请按分支说明，而不是假设任取一个分支都完整**。
+根目录由 `$DSH_HOME/archive-guard.json` 记录：
+
+```json
+{ "root": "/home/<you>/dsh-archive", "confirmed": true }
+```
+
+`confirmed: false` 表示**首次安装尚未发生**。此时系统提示会要求 Agent 在任何安装动作之前，先用 `ask_user_question` 问你：沿用默认目录，还是换一个；换的话必须说明后果（见下节）。你答完，Agent 把结果写回该文件，下一轮生效，不用重启。
+
+`index.js` 每次组装系统提示时**重新读取**这个文件，所以改目录不需要重启；但它注册的技能只在启动时加载。
 
 ## 安装
 
-前置：DSH 已安装并运行；`pnpm` 在 `PATH` 上（插件管理器内部调用它）；安装规格必须给**绝对路径**，裸相对路径会被当成 npm 包名。
-
 ```bash
-git clone git@github.com:gracilaria-none/dsh-plugin.git
+git clone -b plugin/archive-guard git@github.com:gracilaria-none/dsh-plugin.git
 ```
 
-在 DSH 会话里让 Agent 安装（验证过的路径）：
+在 DSH 里让 Agent 安装（绝对路径，`pnpm` 需在 `PATH`）：
 
-> 把 `<克隆路径>/dsh-session-board` 作为 bundle 安装
+> 把 `/home/you/dsh-plugin/dsh-archive-guard` 作为 bundle 安装
 
-也可以走界面：设置 → 插件 → 安装输入框，粘贴同一个绝对路径。客户端插件装完需要**刷新页面一次**；Host 半的改动需要重启 DSH。
+装完**需要重启 DSH**：该 bundle 是 Host 半，Linux 上实测安装返回 `restart-required`（原因 `package-moved`），启停 bundle 无法绕过。
 
-## 兼容性
-
-Linux ✅ · macOS ✅ · Windows ✅
-
-结论来自源码审查 + 用 `node:path` 的 `win32` 实现做的等价测试，**未在真实 Windows 主机上安装运行过**。详见 [WINDOWS.md](WINDOWS.md)。
+## 安装后验证
 
 ```bash
-node tools/check-win32-paths.mjs
+# 1. 归档目录被创建
+ls ~/dsh-archive/plugins ~/dsh-archive/skills
+
+# 2. 状态文件存在
+cat ~/.dsh/archive-guard.json
+
+# 3. 技能出现在会话的技能目录里：unified-archive
+# 4. 系统提示里出现「Archive: plugin and skill sources」一段
 ```
+
+## 更改统一目录的后果
+
+这段文字同时写在 `SKILL.md` 里，首次询问时会原样呈现：
+
+1. 已装 bundle 的软链仍指向旧路径，必须逐个移除再从新目录重装，否则 DSH 启动时找不到包；
+2. 新目录若在需要手动挂载的分区（外置盘、未挂载的 NTFS），开机未挂载时插件会静默消失；
+3. 跨文件系统（NTFS/exFAT）可能不支持符号链接，`install_bundle` 会失败或退化成拷贝，之后编辑不再跟随；
+4. 路径含空格、非 ASCII 字符或本身是符号链接，会让 pnpm link 与 patch 解析失败；
+5. 放在云同步目录里，同步进程可能改写或删除软链。
+
+跨机器迁移时同理：迁移不是拷贝，是"移动 + 逐个重装 + 重新记录 `root`"。
+
+## 已知限制
+
+- **没有工具**。原计划注册一个 `archive_status` 工具，但工具定义要求真正的 zod schema（运行时用它生成 JSON Schema），而本仓库的包是软链安装，解析不到 `zod`/`schemastery`。所以做成了零依赖的"状态文件 + 系统提示 + 技能"三件套：**靠提示约束，不是硬拦截**。
+- 程序无法可靠判断"哪个盘是系统盘"，所以默认值只保证"不在 DSH profile 与 `~/.dsh` 内"，不能保证不在 `/` 分区上。真正的"非系统盘"需要你把 `root` 指到独立挂载点。
+- 本机实测：安装返回 `restart-required`，必须重启进程才生效。
+
+## Windows
+
+可用，但需要注意路径含义不同：Windows 上 `C:\` 是系统盘，建议 `root` 指到 `D:\` 等数据盘。其余见仓库根目录的 [WINDOWS.md](WINDOWS.md)。
 
 ## 许可
 
