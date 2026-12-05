@@ -1,56 +1,79 @@
-# dsh-plugin
+# 统一归档（unified-archive）
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的插件与技能仓库。
+一个 DSH 技能，管三件事：
 
-## 内容（本分支 `main`）
+1. **一份源码**：插件 bundle 与技能源码只放在 `<root>/plugins/` 与 `<root>/skills/`，安装从那里取，不再散落在 `~/Desktop`、`/tmp` 或 DSH profile 里。
+2. **首次询问**：`root` 有默认值；`$DSH_HOME/archive-guard.json` 里 `confirmed: false` 时，任何安装之前必须先问用户是否沿用默认目录。
+3. **改就说明代价**：用户要换目录时，把下面的后果讲清楚，再动手迁移。
 
-| 目录 | 是什么 | 对应分支 |
-| --- | --- | --- |
-| [`dsh-session-board/`](dsh-session-board/) | 插件：常驻工作协议 + `todoBoard` 会话投影 + 右侧栏「会话态势」面板 | `plugin/session-board` |
-| [`dsh-confirm-and-track/`](dsh-confirm-and-track/) | 技能：确认—计划—先查现成的独立 skill | `skill/confirm-and-track` |
-| [`dsh-archive-guard/`](dsh-archive-guard/) | 插件 + 技能：统一归档守卫（插件与技能源码归拢到系统盘之外的统一目录，首次安装时询问） | `plugin/archive-guard` · `skill/unified-archive` |
-| [`tools/check-win32-paths.mjs`](tools/check-win32-paths.mjs) | Windows 兼容性自检脚本 | 全部 |
-| [`WINDOWS.md`](WINDOWS.md) | Windows 结论、依据与前置条件 | 全部 |
+它不含任何界面，也不需要别的插件；同一套规则另有插件形态 [`dsh-archive-guard/`](dsh-archive-guard/)（带系统提示约束）。
 
-## 分支总览
+## 目录约定
 
-| 分支 | README 讲什么 |
-| --- | --- |
-| `main`（本分支） | 仓库索引与总览 |
-| `plugin/session-board` | 会话态势插件的安装流程 |
-| `skill/confirm-and-track` | 确认并跟踪技能的两条安装流程 |
-| `plugin/archive-guard` | 统一归档守卫插件的安装与目录迁移 |
-| `skill/unified-archive` | 统一归档技能的两条安装流程 |
-| `plugin/cookie-cleaner` | 定期轮换 Web 登录 cookie 的插件（另一会话产出） |
-| `skill/github-ssh-upload` | GitHub 上传优先使用 SSH 的技能（另一会话产出） |
+```
+<root>/
+├── plugins/<package-name>/    ← 一个 bundle 目录
+└── skills/<skill-name>/SKILL.md
+```
 
-> 早先各分支的文件树完全一致、只有根 `README.md` 不同。`plugin/cookie-cleaner` 与
-> `skill/github-ssh-upload` 两个分支由另一次会话创建，只带了自己的目录与 README，
-> 因此这个不变式已不再成立：**取用请按分支说明，而不是假设任取一个分支都完整**。
+默认 `root`：`~/dsh-archive`。指针文件：`$DSH_HOME/archive-guard.json`
+（`{ "root": "<绝对路径>", "confirmed": true }`）。
 
 ## 安装
 
-前置：DSH 已安装并运行；`pnpm` 在 `PATH` 上（插件管理器内部调用它）；安装规格必须给**绝对路径**，裸相对路径会被当成 npm 包名。
+### 方式一：当普通技能文件
+
+技能提供方扫描 `$DSH_HOME/skills`（默认 `~/.dsh/skills`）等目录，**放进去即可，不用重启**。
 
 ```bash
-git clone git@github.com:gracilaria-none/dsh-plugin.git
+git clone -b skill/unified-archive git@github.com:gracilaria-none/dsh-plugin.git
+
+mkdir -p ~/.dsh/skills/unified-archive
+cp dsh-plugin/dsh-archive-guard/SKILL.md ~/.dsh/skills/unified-archive/SKILL.md
 ```
 
-在 DSH 会话里让 Agent 安装（验证过的路径）：
+```powershell
+# Windows（PowerShell）
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.dsh\skills\unified-archive" | Out-Null
+Copy-Item .\dsh-plugin\dsh-archive-guard\SKILL.md "$env:USERPROFILE\.dsh\skills\unified-archive\SKILL.md"
+```
 
-> 把 `<克隆路径>/dsh-session-board` 作为 bundle 安装
+### 方式二：装成 bundle
 
-也可以走界面：设置 → 插件 → 安装输入框，粘贴同一个绝对路径。客户端插件装完需要**刷新页面一次**；Host 半的改动需要重启 DSH。
-
-## 兼容性
-
-Linux ✅ · macOS ✅ · Windows ✅
-
-结论来自源码审查 + 用 `node:path` 的 `win32` 实现做的等价测试，**未在真实 Windows 主机上安装运行过**。详见 [WINDOWS.md](WINDOWS.md)。
+bundle 里的 `index.js` 读取同一份 `SKILL.md` 注册它，所以两种方式内容一致；bundle 额外提供系统提示约束。
 
 ```bash
-node tools/check-win32-paths.mjs
+git clone -b skill/unified-archive git@github.com:gracilaria-none/dsh-plugin.git
 ```
+
+在 DSH 里让 Agent 安装（绝对路径，`pnpm` 需在 `PATH`）：
+
+> 把 `/home/you/dsh-plugin/dsh-archive-guard` 作为 bundle 安装
+
+Host 半的改动需要重启 DSH 才生效。
+
+## 首次安装时会问什么
+
+`confirmed: false` 时，Agent 会先问：沿用默认目录，还是换一个？换的话会同时给出五条后果：
+
+1. 已装 bundle 的软链仍指向旧路径，必须逐个移除再从新目录重装；
+2. 新目录若在需手动挂载的分区，开机未挂载时插件静默消失；
+3. 跨文件系统（NTFS/exFAT）可能不支持符号链接，安装会失败或退化成拷贝；
+4. 路径含空格、非 ASCII 或本身是软链，会让 pnpm link 与 patch 解析失败；
+5. 放在云同步目录里，同步进程可能改写或删除软链。
+
+确认后写回 `$DSH_HOME/archive-guard.json` 即视为已确认，之后不再问，除非用户主动要求搬迁。
+
+## 验证
+
+- `~/.dsh/archive-guard.json` 存在且 `root` 指向预期目录；
+- 目标目录下 `plugins/`、`skills/` 已创建；
+- 技能目录里出现 `unified-archive`。
+
+## 已知限制
+
+- 策略靠提示约束，没有硬拦截（原因见插件 README：工具注册需要 zod，而本仓库的包是软链安装）。
+- 只保证默认目录不在 DSH profile 与 `~/.dsh` 内，无法自动判定"是否位于系统盘分区"。
 
 ## 许可
 
