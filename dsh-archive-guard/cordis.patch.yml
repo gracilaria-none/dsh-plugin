@@ -1,0 +1,3 @@
+- insert:
+    - id: archive-guard
+      name: '@local/archive-guard'
