@@ -1,0 +1,3 @@
+- insert:
+    - id: session-board
+      name: '@local/session-board'
